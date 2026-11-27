@@ -46,7 +46,12 @@ class ImportService(
 ) {
 
     @Transactional
-    fun import(username: String, limit: Int?, perfType: String?): ImportSummary {
+    fun import(
+        username: String,
+        limit: Int?,
+        perfType: String?,
+        onProgress: (processed: Int, total: Int) -> Unit = { _, _ -> },
+    ): ImportSummary {
         val started = System.currentTimeMillis()
         val nick = username.trim()
         if (nick.isEmpty()) throw ImportException("Ник не может быть пустым")
@@ -59,6 +64,7 @@ class ImportService(
         if (parsed.isEmpty()) {
             throw ImportException("У игрока «$nick» не нашлось партий в режиме $perf")
         }
+        onProgress(0, parsed.size)
 
         val user = users.findByLichessNick(nick) ?: users.save(UserEntity(lichessNick = nick))
         val stored = parsed.map { upsertGame(user.id, it) }
@@ -73,6 +79,7 @@ class ImportService(
         if (fresh.isEmpty()) {
             // Всё уже разобрано этой версией методики — Stockfish не трогаем.
             cached = stored.size
+            onProgress(stored.size, stored.size)
         } else {
             // Отправляем все партии выборки, а не только новые: паттерны считаются
             // по набору целиком, иначе свежая партия исказит картину.
@@ -104,6 +111,7 @@ class ImportService(
                     )
                 }
                 analysed++
+                onProgress(analysed, stored.size)
             }
 
             patterns.deleteAllByUserId(user.id)

@@ -154,7 +154,8 @@ class InsightsQueryService(
                 games = userAnalyses.size,
                 gamesWithBreakingPoint = breaking.size,
                 medianPly = median(breaking.map { it.ply.toDouble() }),
-                dominantPhase = phases.groupingBy { it }.eachCount().maxByOrNull { it.value }?.key,
+                dominantPhase = phases.groupingBy { it }.eachCount().maxByOrNull { it.value }?.key
+                    ?.let(::phaseTitle),
             )
         }
 
@@ -204,5 +205,13 @@ class InsightsQueryService(
         val sorted = values.sorted()
         val middle = sorted.size / 2
         return if (sorted.size % 2 == 0) (sorted[middle - 1] + sorted[middle]) / 2 else sorted[middle]
+    }
+
+    /** Фаза приходит из ML англоязычным кодом; наружу отдаём человеческую подпись. */
+    private fun phaseTitle(phase: String): String = when (phase) {
+        "opening" -> "дебют"
+        "middlegame" -> "миттельшпиль"
+        "endgame" -> "эндшпиль"
+        else -> phase
     }
 }
