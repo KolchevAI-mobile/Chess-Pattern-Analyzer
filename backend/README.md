@@ -29,6 +29,15 @@ cd backend
 | `DB_URL` | `jdbc:postgresql://localhost:5432/chess` |
 | `DB_USER` | `chess` |
 | `DB_PASSWORD` | `chess` |
+| `LICHESS_TOKEN` | пусто — анонимный доступ только к публичным партиям |
+
+### Аутентификация Lichess
+
+- **M1/M2 — Personal Access Token.** Токен генерируется в аккаунте Lichess и передаётся
+  бэкенду как Bearer: заголовок `Authorization: Bearer <token>`. OAuth-приложение,
+  `client_id` и редирект не нужны. Токен не хранится в репозитории и не логируется.
+- **M6 — OAuth 2.0 + PKCE** для входа пользователей: потребуется регистрация приложения
+  в Lichess (`client_id`, `client_secret`, redirect URI). До этого этапа код флоу не пишем.
 
 Схему создаёт Flyway (`src/main/resources/db/migration`), Hibernate работает в режиме
 `ddl-auto: validate` — расхождение сущностей и миграций падает на старте, а не в проде.
@@ -69,30 +78,30 @@ src/test/kotlin/...                     # smoke-тест контекста (с 
 `analyses.payload` — `jsonb` с ответом ML-ядра целиком: новые признаки (MMMP, ΔS в M4)
 добавляются в JSON без миграций БД.
 
-## Эндпоинты M1
+## Эндпоинты M2
 
 ```http
 POST /api/v1/import
 { "platform": "lichess", "username": "nick", "limit": 10, "perfType": "rapid" }
-→ { "player": "nick", "gamesImported": 10, "gamesAnalysed": 10,
-    "cached": 0, "patternsFound": 2, "durationMs": 13027 }
+→ 202 { "jobId": "...", "status": "QUEUED" }
+
+GET /api/v1/jobs/{id}
+→ { "id": "...", "status": "RUNNING", "totalGames": 10, "processedGames": 4, ... }
+
+GET /api/v1/jobs?player=nick      # история заданий
+GET /api/v1/jobs/stats            # queued/running/done/failed
 
 GET /api/v1/games?player=nick&limit=20
-→ [ { "id": "...", "white": "...", "black": "...", "result": "1-0",
-      "accuracy": 95.1, "blunders": 0, "mistakes": 2, "analysed": true } ]
-
 GET /api/v1/games/{id}?offset=0&size=20
-→ { "errors": [...], "errorsTotal": 8, "breakingPoint": {...} }
-
 GET /api/v1/insights?player=nick
-→ { "player": "nick", "gamesAnalysed": 10,
-    "patterns": [ { "code": "phase_gap", "title": "...", "severity": 0.56,
-                    "confidence": 1.0, "evidence": [...] } ],
-    "breakingPoint": { "gamesWithBreakingPoint": 1, "medianPly": 35.0 } }
 ```
 
-Кэш: если все партии выборки уже разобраны текущей `analysis_version`, ML не вызывается —
-повторный импорт отвечает за миллисекунды (`cached` = число партий).
+Импорт асинхронный: задание кладётся в таблицу `jobs`, воркер забирает его через
+`FOR UPDATE SKIP LOCKED` и обновляет прогресс. Кэш: если все партии выборки уже разобраны
+текущей `analysis_version`, Stockfish не запускается.
+
+Прогресс обновляется по стадиям: `0/total` → `total/total` (Stockfish считает набор одним
+batch-вызовом, поэтому «попартийного» прогресса внутри разбора нет).
 
 ## Что появится дальше (см. Roadmap.md, M2)
 

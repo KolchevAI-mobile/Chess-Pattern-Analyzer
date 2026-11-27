@@ -6,9 +6,10 @@
 
 Исходный замысел описан в [Passport.md](Passport.md).
 
-> **Статус: M1 — вертикальный срез.** По нику Lichess импортируются партии, разбираются
-> Stockfish-ом, сохраняются в PostgreSQL, а клиент получает «диагноз» с паттернами.
-> Очередь, OAuth и тренировки — следующие вехи: [Roadmap.md](Roadmap.md).
+> **Статус: M2 закрыта.** Импорт идёт через очередь заданий на PostgreSQL (`SKIP LOCKED`),
+> клиент показывает прогресс, до 50 партий за раз (проверено: 51.7 с). Lichess на M1/M2 —
+> по Personal Access Token (Bearer). Вход пользователей через OAuth 2.0 + PKCE, редизайн
+> по макету и тренировки — следующие вехи: [Roadmap.md](Roadmap.md).
 
 ## Структура репозитория
 
@@ -27,8 +28,8 @@ ChessPatternAnalyzer/
 | Часть | Состояние | Проверка |
 |---|---|---|
 | ML | Разбор PGN: cp-loss по ходам, точность, фазы, ошибки, детекторы паттернов, «надлом» | `GET /health`, `POST /api/v1/analyze`, Swagger `/docs` |
-| Backend | Импорт Lichess, PostgreSQL, кэш разбора, витрина API | `POST /api/v1/import`, `GET /api/v1/insights` |
-| Android | Экран ника → импорт → «Диагноз» и список партий | `./gradlew :app:assembleDebug` |
+| Backend | Очередь импорта на PostgreSQL, кэш разбора, витрина API, до 50 партий | `POST /api/v1/import`, `GET /api/v1/jobs/{id}`, `GET /api/v1/insights` |
+| Android | Экран ника → прогресс → «Диагноз» и список партий | `./gradlew :app:assembleDebug` |
 
 ## Быстрый старт
 
@@ -67,6 +68,7 @@ Copy-Item .env.example .env            # затем впишите STOCKFISH_PAT
 ```powershell
 docker compose -f infra\docker-compose.yml up -d      # Postgres на localhost:5432
 cd backend
+$env:LICHESS_TOKEN = "<personal access token>"        # опционально: иначе только публичные партии
 .\gradlew.bat bootRun
 ```
 
