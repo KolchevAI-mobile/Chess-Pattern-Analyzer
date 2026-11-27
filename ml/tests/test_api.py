@@ -68,6 +68,17 @@ def test_analyze_empty_pgn_is_validation_error() -> None:
     assert response.status_code == 422
 
 
+def test_accepts_up_to_fifty_games() -> None:
+    # Очередь backend позволяет импортировать до 50 партий за раз;
+    # схема не должна резать запрос на 20 (был реальный баг).
+    response = _client().post(
+        "/api/v1/analyze",
+        json={"pgn": PGN, "player": "Bob", "max_games": 50},
+    )
+
+    assert response.status_code == 200
+
+
 def test_depth_is_capped_by_settings() -> None:
     # На MVP глубина жёстко ограничена: 20 партий на слабом CPU иначе не уложатся.
     service = AnalysisService(Settings(_env_file=None, stockfish_path=None, max_depth=10))

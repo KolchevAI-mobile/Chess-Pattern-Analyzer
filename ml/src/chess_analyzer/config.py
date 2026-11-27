@@ -33,7 +33,8 @@ class Settings(BaseSettings):
     stockfish_hash_mb: int = 64
 
     # --- Ограничения запроса ------------------------------------------
-    max_games_per_request: int = 10
+    # Очередь в backend позволяет импортировать до 50 партий за раз.
+    max_games_per_request: int = 50
     max_plies_per_game: int = 140
 
     # --- Определения фаз и ошибок -------------------------------------

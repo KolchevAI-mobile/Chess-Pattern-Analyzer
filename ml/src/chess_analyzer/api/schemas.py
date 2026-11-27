@@ -36,7 +36,8 @@ class AnalyzeRequest(BaseModel):
         description="Ник игрока как в PGN (или 'white'/'black'), чьи ошибки анализируем",
     )
     depth: int | None = Field(None, ge=4, le=24, description="Глубина Stockfish; по умолчанию из настроек")
-    max_games: int | None = Field(None, ge=1, le=20, description="Сколько партий взять из PGN")
+    # Лимит согласован с backend (очередь M2 разрешает до 50 партий за раз).
+    max_games: int | None = Field(None, ge=1, le=50, description="Сколько партий взять из PGN")
 
 
 class ErrorOut(BaseModel):
