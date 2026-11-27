@@ -30,7 +30,7 @@ class LichessClient(
         var backoffMs = 700L
         while (true) {
             try {
-                return client.get()
+                val base = client.get()
                     .uri { builder ->
                         builder.path("/api/games/user/{nick}")
                             .queryParam("max", limit)
@@ -41,7 +41,14 @@ class LichessClient(
                     }
                     .header(HttpHeaders.ACCEPT, "application/x-chess-pgn")
                     .header(HttpHeaders.USER_AGENT, "chess-pattern-analyzer/${props.version}")
-                    .retrieve()
+
+                // Этап M1/M2: Personal Access Token как Bearer. Без токена — анонимный
+                // доступ к публичным партиям. OAuth (client_id) появится в M6.
+                val withAuth = props.lichessToken?.takeIf { it.isNotBlank() }
+                    ?.let { token -> base.header(HttpHeaders.AUTHORIZATION, "Bearer $token") }
+                    ?: base
+
+                return withAuth.retrieve()
                     .body(String::class.java)
                     ?: ""
             } catch (ex: HttpClientErrorException) {

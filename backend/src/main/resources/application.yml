@@ -23,12 +23,17 @@ app:
   version: 0.1.0
   # Адрес ML-ядра (Python/FastAPI).
   ml-service-url: ${ML_SERVICE_URL:http://localhost:8000}
+  # Personal Access Token Lichess (этап M1/M2). Пусто — анонимный доступ.
+  # OAuth с client_id — отдельный этап M6, сюда не подставляется.
+  lichess-token: ${LICHESS_TOKEN:}
   # Версия методики разбора: при смене формулы старые разборы пересчитываются.
   analysis-version: "1"
-  # Потолок импорта за один запрос (больше — очередь, веха M2).
-  import-limit: 20
+  # Потолок импорта за один запрос: очередь в M2 позволяет 50.
+  import-limit: 50
   # Глубина Stockfish; в ML дополнительно зажата MAX_DEPTH=10.
   analysis-depth: 10
+  jobs-enabled: true
+  jobs-poll-interval-ms: 2000
 
 logging:
   level:
