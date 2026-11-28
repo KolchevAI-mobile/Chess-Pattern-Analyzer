@@ -21,9 +21,30 @@ jobs:
 
   backend:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     defaults:
       run:
         working-directory: backend
+    # Тесты с @EnabledIfEnvironmentVariable(DB_TESTS) требуют живую Postgres.
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: chess
+          POSTGRES_USER: chess
+          POSTGRES_PASSWORD: chess
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U chess -d chess"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DB_TESTS: "true"
+      DB_URL: jdbc:postgresql://localhost:5432/chess
+      DB_USER: chess
+      DB_PASSWORD: chess
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -32,10 +53,11 @@ jobs:
           java-version: "21"
       - uses: gradle/actions/setup-gradle@v4
       - run: chmod +x gradlew
-      - run: ./gradlew build
+      - run: ./gradlew build --no-daemon
 
   android:
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     defaults:
       run:
         working-directory: android
@@ -45,7 +67,38 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
-      - uses: android-actions/setup-android@v3
-      - run: sdkmanager "platforms;android-37"
+      - uses: gradle/actions/setup-gradle@v4
+
+      # android-actions/setup-android@v3 ломается на новых cmdline-tools:
+      # пакета "tools" больше нет в SDK. Ставим собственный SDK рядом с проектом —
+      # так джоба не зависит от версии инструментов на образе раннера.
+      # В репозитории Google пакета "platforms;android-37" нет: API 37 идёт
+      # как android-37.0, поэтому ставим именно его.
+      # Эти шаги проверены в чистом ubuntu:24.04 (JDK 21, cmdline-tools 23.0).
+      - name: Prepare Android SDK
+        run: |
+          set -euo pipefail
+          SDK_ROOT="$HOME/android-sdk"
+          mkdir -p "$SDK_ROOT/cmdline-tools"
+          cd /tmp
+          curl -sSLo cmdtools.zip https://dl.google.com/android/repository/commandlinetools-linux-16111833_latest.zip
+          unzip -q cmdtools.zip -d "$SDK_ROOT/cmdline-tools"
+          mv "$SDK_ROOT/cmdline-tools/cmdline-tools" "$SDK_ROOT/cmdline-tools/latest"
+          SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          echo "sdkmanager: $SDKMANAGER"
+          "$SDKMANAGER" --version
+          yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
+          "$SDKMANAGER" --install "platforms;android-37.0" "build-tools;37.0.0" "platform-tools"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          ls "$SDK_ROOT/platforms"
+
       - run: chmod +x gradlew
-      - run: ./gradlew :app:assembleDebug
+      - run: ./gradlew :app:assembleDebug --no-daemon
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-debug
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: warn
