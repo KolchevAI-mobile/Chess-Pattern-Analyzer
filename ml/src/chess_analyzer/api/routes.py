@@ -4,13 +4,15 @@ from __future__ import annotations
 
 from fastapi import APIRouter, HTTPException, Request
 
-from chess_analyzer.api.mapping import to_response
+from chess_analyzer.api.mapping import to_response, to_tasks_response
 from chess_analyzer.api.schemas import (
     AnalyzeRequest,
     AnalyzeResponse,
     EngineOut,
     HealthOut,
     ServiceCardOut,
+    TasksRequest,
+    TasksResponse,
 )
 from chess_analyzer.config import get_settings
 from chess_analyzer.engine.factory import describe_engine
@@ -44,7 +46,7 @@ def index() -> ServiceCardOut:
         service="Chess Pattern Analyzer",
         part="ml",
         version=settings.version,
-        endpoints=["/health", "/docs", "/api/v1/analyze"],
+        endpoints=["/health", "/docs", "/api/v1/analyze", "/api/v1/tasks"],
     )
 
 
@@ -61,3 +63,19 @@ def analyze(payload: AnalyzeRequest, request: Request) -> AnalyzeResponse:
     except AnalysisError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     return to_response(result, payload.player)
+
+
+@router.post("/api/v1/tasks", response_model=TasksResponse, tags=["training"])
+def tasks(payload: TasksRequest, request: Request) -> TasksResponse:
+    """Задачи «найди лучший ход» из позиций перед собственными промахами."""
+    service: AnalysisService = request.app.state.service
+    try:
+        result = service.tasks(
+            pgn=payload.pgn,
+            player=payload.player,
+            count=payload.count,
+            depth=payload.depth,
+        )
+    except AnalysisError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return to_tasks_response(result)

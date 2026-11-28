@@ -127,3 +127,35 @@ class AnalyzeResponse(BaseModel):
     games: list[GameOut]
     patterns: list[PatternOut]
     breaking_point: BreakingPointSummaryOut | None = None
+
+
+class TasksRequest(BaseModel):
+    pgn: str = Field(..., min_length=10, description="PGN с партиями игрока")
+    player: str = Field(..., min_length=1, description="Чьи ошибки превращаем в задачи")
+    count: int = Field(10, ge=1, le=30, description="Сколько задач вернуть")
+    depth: int | None = Field(None, ge=4, le=24, description="Глубина Stockfish")
+
+
+class TaskOut(BaseModel):
+    game_id: str
+    ply: int
+    prompt_ply: int
+    fen: str
+    best_move_uci: str
+    best_move_san: str
+    phase: Phase
+    severity: Severity
+    cp_loss: int
+    eval_before: int
+
+
+class TasksMetaOut(BaseModel):
+    engine: str
+    depth: int
+    analysis_version: str
+    note: str | None = None
+
+
+class TasksResponse(BaseModel):
+    meta: TasksMetaOut
+    tasks: list[TaskOut]

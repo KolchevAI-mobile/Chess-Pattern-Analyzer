@@ -12,10 +12,13 @@ from chess_analyzer.api.schemas import (
     MetaOut,
     PatternOut,
     PhaseStatOut,
+    TaskOut,
+    TasksMetaOut,
+    TasksResponse,
 )
 from chess_analyzer.domain.models import GameAnalysis
 from chess_analyzer.patterns.breaking_point import summarize_breaking_points
-from chess_analyzer.service import AnalysisResult
+from chess_analyzer.service import AnalysisResult, TaskResult
 
 MAX_ERRORS_PER_GAME = 8
 
@@ -122,4 +125,30 @@ def to_response(result: AnalysisResult, player: str) -> AnalyzeResponse:
             if summary
             else None
         ),
+    )
+
+
+def to_tasks_response(result: TaskResult) -> TasksResponse:
+    return TasksResponse(
+        meta=TasksMetaOut(
+            engine=result.engine,
+            depth=result.depth,
+            analysis_version=result.analysis_version,
+            note=result.note,
+        ),
+        tasks=[
+            TaskOut(
+                game_id=task.game_id,
+                ply=task.ply,
+                prompt_ply=task.prompt_ply,
+                fen=task.fen,
+                best_move_uci=task.best_move_uci,
+                best_move_san=task.best_move_san,
+                phase=task.phase,
+                severity=task.severity,
+                cp_loss=task.cp_loss,
+                eval_before=task.eval_before,
+            )
+            for task in result.tasks
+        ],
     )

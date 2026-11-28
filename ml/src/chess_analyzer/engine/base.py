@@ -36,6 +36,14 @@ class Evaluator(ABC):
     def evaluate(self, board: chess.Board) -> EvalScore:
         """Оценка текущей позиции (сторона хода — `board.turn`)."""
 
+    def best_move(self, board: chess.Board) -> str | None:
+        """Лучший ход в UCI — нужен для генерации тренировочных задач.
+
+        По умолчанию движок не умеет предлагать ход (эвристика): генератор
+        задач тогда честно сообщает, что режим ограничен.
+        """
+        return None
+
     def close(self) -> None:
         """Освобождение ресурсов (для UCI-процесса)."""
 

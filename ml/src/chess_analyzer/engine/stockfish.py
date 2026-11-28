@@ -45,6 +45,13 @@ class StockfishEvaluator(Evaluator):
         cp = white.score(mate_score=MATE_CP) or 0
         return EvalScore(cp=clamp_cp(cp), mate=mate, depth=self._depth)
 
+    def best_move(self, board: chess.Board) -> str | None:
+        if board.is_game_over(claim_draw=False):
+            return None
+        result = self._engine.play(board, chess.engine.Limit(depth=self._depth))
+        move = result.move
+        return move.uci() if move is not None else None
+
     def close(self) -> None:
         try:
             self._engine.quit()

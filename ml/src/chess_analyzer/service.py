@@ -15,6 +15,16 @@ from chess_analyzer.engine.factory import create_evaluator, describe_engine
 from chess_analyzer.errors import AnalysisError, EmptyPgnError, PlayerNotFoundError
 from chess_analyzer.ingest.pgn import parse_pgn
 from chess_analyzer.patterns.detectors import detect_patterns
+from chess_analyzer.training.generator import TrainingTask, build_tasks
+
+
+@dataclass(frozen=True)
+class TaskResult:
+    tasks: tuple[TrainingTask, ...]
+    engine: str
+    depth: int
+    analysis_version: str
+    note: str | None = None
 
 
 @dataclass(frozen=True)
@@ -91,6 +101,59 @@ class AnalysisService:
             duration_ms=int((time.perf_counter() - started) * 1000),
             analysis_version=self.settings.analysis_version,
             engine_version=chess.__version__,
+        )
+
+    def tasks(
+        self,
+        pgn: str,
+        player: str,
+        count: int = 10,
+        depth: int | None = None,
+    ) -> TaskResult:
+        """Тренировочные задачи из собственных ошибок: позиция перед промахом + лучший ход."""
+        games = parse_pgn(pgn, limit=self.settings.max_games_per_request)
+        if not games:
+            raise EmptyPgnError("PGN пуст или не содержит разбираемых партий")
+
+        evaluator = create_evaluator(self.settings, self.effective_depth(depth))
+        collected: list[TrainingTask] = []
+        seen_player = False
+        note: str | None = None
+        try:
+            with self._lock:
+                for game in games:
+                    side = game.side_of(player)
+                    if side is None:
+                        continue
+                    seen_player = True
+                    analysis = analyze_game(game, side, evaluator, self.settings)
+                    remaining = count - len(collected)
+                    if remaining <= 0:
+                        break
+                    collected.extend(build_tasks(game, side, analysis, evaluator, remaining))
+        except chess.engine.EngineError as exc:
+            raise AnalysisError(f"Движок недоступен: {exc}") from exc
+        finally:
+            evaluator.close()
+
+        if not seen_player:
+            raise PlayerNotFoundError(f"Игрок «{player}» не найден ни в одной из партий")
+
+        if not collected:
+            note = (
+                "Движок не предлагает ходы (degraded-режим: эвристика). "
+                "Задайте STOCKFISH_PATH для генерации задач."
+                if evaluator.name != "stockfish"
+                else "В этих партиях не нашлось ошибок, из которых можно собрать задачу."
+            )
+
+        engine_info = describe_engine(self.settings)
+        return TaskResult(
+            tasks=tuple(collected[:count]),
+            engine=engine_info.name,
+            depth=self.effective_depth(depth) if engine_info.name == "stockfish" else 0,
+            analysis_version=self.settings.analysis_version,
+            note=note,
         )
 
     def effective_depth(self, requested: int | None) -> int:
