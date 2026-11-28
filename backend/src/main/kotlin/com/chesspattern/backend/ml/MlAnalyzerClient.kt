@@ -75,6 +75,41 @@ class MlAnalyzerClient(private val props: com.chesspattern.backend.config.AppPro
             patterns = patterns,
         )
     }
+
+    /** Задачи «найди лучший ход» из позиций перед ошибками игрока. */
+    fun generateTasks(pgn: String, player: String, count: Int): MlTasks {
+        val body = mapOf(
+            "pgn" to pgn,
+            "player" to player,
+            "count" to count,
+            "depth" to props.analysisDepth,
+        )
+        val raw = client.post()
+            .uri("/api/v1/tasks")
+            .body(body)
+            .retrieve()
+            .body(String::class.java)
+            ?: error("ML-ядро вернуло пустой ответ на генерацию задач")
+
+        val root = mapper.readTree(raw)
+        val tasks = mutableListOf<MlTask>()
+        root.path("tasks").forEach { node ->
+            tasks += MlTask(
+                gameId = node.path("game_id").asString(),
+                ply = node.path("ply").asInt(0),
+                promptPly = node.path("prompt_ply").asInt(0),
+                fen = node.path("fen").asString(),
+                bestMoveUci = node.path("best_move_uci").asString(),
+                bestMoveSan = node.path("best_move_san").asString(),
+                phase = node.path("phase").asString(),
+                severity = node.path("severity").asString(),
+                cpLoss = node.path("cp_loss").asInt(0),
+            )
+        }
+        val note = root.path("meta").path("note").takeIf { it.isString }?.asString()
+
+        return MlTasks(tasks = tasks, note = note)
+    }
 }
 
 data class MlAnalysis(
@@ -104,4 +139,21 @@ data class MlPattern(
     val confidence: Double,
     val summary: String,
     val evidenceJson: String,
+)
+
+data class MlTask(
+    val gameId: String,
+    val ply: Int,
+    val promptPly: Int,
+    val fen: String,
+    val bestMoveUci: String,
+    val bestMoveSan: String,
+    val phase: String,
+    val severity: String,
+    val cpLoss: Int,
+)
+
+data class MlTasks(
+    val tasks: List<MlTask>,
+    val note: String?,
 )
